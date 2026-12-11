@@ -1,0 +1,70 @@
+--- a/host/main.js
++++ b/host/main.js
+@@ -163851,10 +163851,13 @@
+     this.host = host;
+     this.unechoed = [];
+     this.queueOurs = false;
+-    const args2 = ["--mode", "rpc", ...this.opts.args, ...session ? ["--session", session] : []];
+-    host.log(`spawn ${this.opts.command} ${args2.join(" ")}`);
++    const localArgs = ["--mode", "rpc", ...this.opts.args, ...session ? ["--session", session] : []];
++    const remote = this.remoteSsh(localArgs);
++    const command = remote ? remote.command : this.opts.command;
++    const args2 = remote ? remote.args : localArgs;
++    host.log(`spawn ${command} ${args2.join(" ")}`);
+     const env = { ...process.env, HERDR_CHAT_HOST: "1" };
+-    const pi = new PiProcess({ command: this.opts.command, args: args2, cwd: this.opts.cwd, env });
++    const pi = new PiProcess({ command, args: args2, cwd: this.opts.cwd, env });
+     this.proc = pi;
+     pi.onEvent = (rec) => this.proc === pi && this.onRecord(rec);
+     pi.onOversized = (o) => this.proc === pi && this.onOversized(o);
+@@ -163880,8 +163883,20 @@
+   watchRun() {
+     this.probe(3e3);
+   }
++  /** omp-chat: run omp on another machine over SSH when OMP_CHAT_REMOTE_ARGS is set. */
++  remoteSsh(args2) {
++    const raw = process.env.OMP_CHAT_REMOTE_ARGS;
++    if (!raw) return null;
++    const remoteArgs = raw.split("|").filter(Boolean);
++    const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
++    const bin = process.env.OMP_CHAT_REMOTE_BIN || "/usr/local/bin/omp";
++    const line = `cd ${q(process.env.OMP_CHAT_REMOTE_CWD || "/root")} && ${q(bin)} ${args2.map(q).join(" ")}`;
++    const ssh = process.env.OMP_CHAT_SSH || "C:\\Windows\\System32\\OpenSSH\\ssh.exe";
++    return { command: ssh, args: [...remoteArgs, "-T", line] };
++  }
+   probeVersion(host) {
+-    execFileResolved(this.opts.command, ["--version"], { timeout: 1e4, env: { ...process.env, HERDR_CHAT_HOST: "1" } }, (err, stdout) => {
++    const remote = this.remoteSsh(["--version"]);
++    execFileResolved(remote ? remote.command : this.opts.command, remote ? remote.args : ["--version"], { timeout: 1e4, env: { ...process.env, HERDR_CHAT_HOST: "1" } }, (err, stdout) => {
+       const v = err ? null : /\d+\.\d+\.\d+[\w.-]*/.exec(stdout)?.[0] ?? null;
+       host.emit({ type: "version", version: v });
+       if (v && /^(0\.|1\.[0-4]\.)/.test(v)) host.emit({ type: "notice", level: "warning", source: "host", text: `Pi ${v} is older than 1.5; the chat needs Pi 1.5 or newer.` });
+@@ -163941,6 +163956,7 @@
+         return;
+       case "turn_end":
+         this.emit({ type: "turn_end" });
++        this.probe(500);
+         return;
+       case "message_start": {
+         const m = ev.message ?? {};
+@@ -164126,7 +164142,8 @@
+       this.probeTimer = null;
+       const pi = this.proc;
+       const host = this.host;
+-      if (!pi || !host || rev !== this.activity) return;
++      if (!pi || !host) return;
++      if (rev !== this.activity) { this.probe(1e3); return; }
+       if (!host.running && !host.working) return;
+       let st;
+       try {
+@@ -164134,8 +164151,8 @@
+       } catch {
+         return;
+       }
+-      if (rev !== this.activity) return;
+-      if (!st.isStreaming && !st.isCompacting && !(st.pendingMessageCount > 0)) {
++      if (rev !== this.activity) { this.probe(1e3); return; }
++      if (!st.isStreaming && !st.isCompacting && !(st.pendingMessageCount > 0) && st.isSettled !== false && st.hasPendingAsyncWork !== true) {
+         host.log("settled by get_state probe");
+         host.emit({ type: "run_settled", aborted: false });
+       } else {

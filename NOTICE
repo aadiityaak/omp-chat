@@ -1,0 +1,19 @@
+omp-chat is a fork of herdr-chat 0.7.0:
+https://github.com/ChmaraX/herdr-chat (MIT, Copyright (c) 2026 Adam Chmara)
+
+Changes in this repository:
+- mods/omp-chat and mods/omp-new-chat: renamed and reworked copies of
+  herdr-app/mods/chat and herdr-app/mods/new-chat (folder ids, state dir,
+  titles, host config path, no upstream updater).
+- host/: the herdr-chat 0.7.0 release (bin/, host/main.js, package.json,
+  LICENSE), with patches/host-omp-chat.patch:
+  1. The Pi adapter can run omp on another machine over SSH when
+     OMP_CHAT_REMOTE_ARGS is set (OMP_CHAT_REMOTE_CWD, OMP_CHAT_SSH,
+     OMP_CHAT_REMOTE_BIN).
+  2. The settle probe runs at every turn_end, reschedules on new activity,
+     and respects omp's isSettled/hasPendingAsyncWork fields, so a finished
+     answer returns the chat to idle.
+- Internal wire labels and shared state keys remain in the herdr-chat.*
+  namespace for host compatibility.
+
+omp itself is not part of this repository.

@@ -1,0 +1,5 @@
+mods/omp-chat/config.json
+data/
+node_modules/
+*.log
+herdr-shot.png
