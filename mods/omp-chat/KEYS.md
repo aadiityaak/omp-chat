@@ -3,7 +3,7 @@
 The chat binds these keys in its own key context only: they work while the
 chat pane has the keyboard, never in a terminal pane, and none of them is one
 of Herdr's keys or a key in the shipped `keys.json`. The same actions work for
-every agent. An action the agent can't do (permission modes for Pi, effort for
+every agent. An action the agent can't do (permission modes for omp, effort for
 a model without levels) says so in the hint line under the composer.
 
 The defaults below are macOS's (`keys.default.json`).
@@ -38,7 +38,7 @@ Konsole's Ctrl+Alt+T).
 | `effort` | ⇧⌘T (`cmd-shift-t`) | Opens the thinking-level (effort) picker. |
 | `cycleEffort` | none | Switches to the next thinking level the model allows, wrapping around, and says it in the hint line ("Thinking: high"). It works only in the composer, and not while a menu is open. |
 | `mode` | ⇧⌘A (`cmd-shift-a`) | Opens the permission-mode picker (Claude Code, Codex, Antigravity). |
-| `cycleMode` | ⇧⇥ (`shift-tab`) | Switches to the next permission mode. For an agent with no permission modes (Pi), it switches to the next thinking level. It works only in the composer, and not while a menu is open. |
+| `cycleMode` | ⇧⇥ (`shift-tab`) | Switches to the next permission mode. For an agent with no permission modes (omp), it switches to the next thinking level. It works only in the composer, and not while a menu is open. |
 | `stop` | ⌃C (`ctrl-c`) | Stops the agent's run. Esc stops it too. |
 | `tui` | ⌥⌘T (`cmd-alt-t`) | Continues the chat in the agent's own terminal UI (`/tui`). |
 | `resume` | ⇧⌘R (`cmd-shift-r`) | Opens the sessions picker (`/resume`). |
@@ -80,7 +80,7 @@ first. On each row you can:
 
 Esc while the agent works stops it, and both lanes come back into the composer.
 
-A steer that the agent already has can't always be taken back. Pi and Claude
+A steer that the agent already has can't always be taken back. omp and Claude
 Code let it go until the agent takes it. Codex has no way back, so its steer
 rows have no ×, ⇄ or click. Antigravity takes no steers: Enter while it
 works queues a follow-up too. Follow-ups always do: the chat holds them, not
@@ -133,7 +133,7 @@ same shape as `keys.default.json` in this folder, and goes over the defaults
   debug dump lists the error under `keyErrors`, along with a chord you bound
   to two actions.
 
-Pi's TUI keys, for example:
+omp's TUI keys, for example:
 
 ```json
 {

@@ -1,8 +1,8 @@
-// chat (the herdr-chat mod): an agent (Pi, Claude Code, Codex) as a native chat in a Herdr tab. A `tab.new {mod: "chat",
+// chat (the herdr-chat mod): an agent (omp, Claude Code, Codex) as a native chat in a Herdr tab. A `tab.new {mod: "chat",
 // props: {chat, cwd}}` pane. It finds (or starts) the chat's herdr-chat-host in
 // a herdr-core terminal whose pane sits in this tab, hidden (hostpane.js: the
 // tab and the agents list show the agent's status, nothing draws the host),
-// connects over TCP and renders the host's timeline. It never talks to Pi directly.
+// connects over TCP and renders the host's timeline. It never talks to omp directly.
 //
 // Modules: connection (host life + socket), hostpane (the host's hidden pane), store (state + items), rows
 // (items → timeline rows: work groups, footers, activity), timeline (own
@@ -1229,7 +1229,7 @@ export default class HerdrChat extends View {
     const chat = `c-${hexId(8)}`;
     const hostEnv = props()?.hostEnv; // (E2E: the fake agent's scenario)
     this.lastNewChat = chat;
-    run("tab.new", { name: provider, ...(place?.space ? { space: place.space } : {}), mod: MOD,
+    run("tab.new", { name: PROVIDER_NAMES[provider] ?? provider, ...(place?.space ? { space: place.space } : {}), mod: MOD,
       props: { chat, provider, ...(cwd ? { cwd } : {}), ...(session ? { session } : {}), ...(hostEnv ? { hostEnv } : {}) } });
     this.debug.mark();
   }
@@ -1298,6 +1298,8 @@ export default class HerdrChat extends View {
   }
 
   providerName() {
+    // The host reports its pi adapter as "Pi"; the agent in that slot is omp.
+    if (this.providerId() === "pi") return PROVIDER_NAMES.pi;
     return this.store.state.providerName ?? PROVIDER_NAMES[this.providerId()] ?? "the agent";
   }
 

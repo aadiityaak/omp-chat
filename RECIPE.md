@@ -9,9 +9,13 @@ another machine over SSH.
 
 ## What you see
 
-- **Launcher** (`omp-new-chat`, `ctrl-alt-shift-p`): Pi/omp, Claude Code,
+- **Launcher** (`omp-new-chat`, `ctrl-alt-shift-p`): omp, Claude Code,
   Codex and Antigravity — the ones Herdr reports installed — plus Terminal.
   Rows show a number and a letter; Enter takes the highlighted one.
+- **+ menu** (`omp-plus`): a clone of Herdr's `new-menu` with an **omp chat**
+  row (key `O`). It opens a chat for the active space: local, or on another
+  machine's space a local tab whose `omp` runs there over SSH. The other rows
+  are Terminal, the installed agents (TUIs), New space and New worktree.
 - **Chat tab** (`omp-chat`): header with the provider and status; a timeline
   of user bubbles, streaming Markdown answers, thinking, tool cards with
   output and diffs, approvals and notices; a composer with model, effort and
@@ -38,7 +42,10 @@ another machine over SSH.
 - `mods/omp-chat/`: a renamed fork of herdr-chat's `chat` mod (timeline,
   composer, cards, transport, keymap, icons).
 - `mods/omp-new-chat/`: a renamed fork of its `new-chat` launcher, without
-  the upstream release updater.
+  the upstream release updater; `new-chat.space` also opens the active
+  space's chat (the + menu's omp chat row).
+- `mods/omp-plus/`: a clone of Herdr's shipped `new-menu` (0.1.21) via
+  `mod.clone`, adding the omp chat row.
 - `host/`: herdr-chat 0.7.0's release host (MIT), with
   `patches/host-omp-chat.patch` adding remote SSH and the settle fix.
 - `install.sh`: copies the mods, unpacks the host, writes
@@ -57,8 +64,10 @@ another machine over SSH.
 
 ## Done when
 
-- `sh install.sh`; `herdr-app check` passes for both mods.
+- `sh install.sh`; `herdr-app check` passes for the mods.
 - The launcher opens and a chat tab streams an answer.
+- Point a + button at `omp-plus`: its omp chat row opens a local chat, and on
+  a remote space's machine a local tab whose host spawns the SSH `omp`.
 - A remote chat opens with `OMP_CHAT_REMOTE_ARGS` and reports the remote
   omp version; the tab returns to idle when the answer ends.
 - `hc ls` shows the chat host with `herdr-chat.role=host`.

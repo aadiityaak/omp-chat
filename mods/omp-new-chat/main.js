@@ -1,10 +1,10 @@
 // new-chat: the "New chat with…" launcher, and the commands that open chats.
 //
 // As an overlay (`mod.open:new-chat`, the "open" key: cmd-i): the agents that are
-// installed (Pi, Claude Code, Codex, Antigravity: knownAgents; until it answers, its last
+// installed (omp, Claude Code, Codex, Antigravity: knownAgents; until it answers, its last
 // answer, else every one), then Terminal. A new tab with the chat (mod chat, props {chat,
 // cwd, provider}), or a shell, for the focused terminal's folder (else the space's). Keys:
-// p / c / x / a / t pick (the launcher has no text field, so letters are always picks),
+// o / c / x / a / t pick (the launcher has no text field, so letters are always picks),
 // 1–5 the rows as numbered on screen, ↑↓ move, Enter opens the selected one (the last
 // choice, kept in <appHome>/data/omp-chat/launcher.json), Esc closes. The dialog
 // fits its rows. Its commands: `new-chat.pick:<id>` (a row on screen), `new-chat.enter`.
@@ -15,6 +15,8 @@
 // - `new-chat.open`: the launcher (as mod.open:new-chat; again: closes it);
 // - `new-chat.pi`, `new-chat.claude`, `new-chat.codex`, `new-chat.agy`: that agent's chat, in a new tab
 //   (not in another machine's space or terminal: it says so); `new-chat.terminal`: a shell tab;
+// - `new-chat.space`: the + menu's "omp chat": the active space's chat. Here that is the usual
+//   local chat; on another machine's space the tab stays here and omp runs there over SSH;
 // - `new-chat.continue:<terminal>`: chat-menu's Continue as chat (an agent's
 //   TUI handed over to a chat on its session, see continueAsChat);
 //   `new-chat.continue`: the same on the focused terminal (the "continue" key);
@@ -26,7 +28,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, closeOverlay, exec, focused, hc, knownAgents, nextCommand, notify, openOverlay, panes, props, readTextFile, run, setShared, shared, spaces, terminals, theme } from "herdr";
+import { appHome, closeOverlay, exec, focused, hc, home, knownAgents, nextCommand, notify, openOverlay, panes, props, readTextFile, run, setShared, shared, spaces, terminals, theme } from "herdr";
 import * as fs from "fs/promises";
 import { randomBytes, randomUUID } from "crypto";
 import os from "os";
@@ -45,9 +47,9 @@ function hexId(n) {
   return s.slice(0, n);
 }
 
-// Terminal last: 1/2/3 stay Pi/Claude Code/Codex while all three are installed.
+// Terminal last: 1/2/3 stay omp/Claude Code/Codex while all three are installed.
 const CHOICES = [
-  { id: "pi", label: "Pi", icon: "pi", tint: true, letter: "p" },
+  { id: "pi", label: "omp", icon: "omp", tint: true, letter: "o" },
   { id: "claude", label: "Claude Code", icon: "claude", letter: "c" },
   { id: "codex", label: "Codex", icon: "codex", letter: "x" },
   { id: "agy", label: "Antigravity", icon: "agy", letter: "a" },
@@ -84,8 +86,30 @@ async function openChat(provider) {
   if (machine) throw new Error(`${what} is on ${machine}: chats run on this computer only.`);
   const cwd = f?.cwd || space?.folder || null;
   const chat = `c-${hexId(8)}`;
-  run("tab.new", { name: provider, mod: "omp-chat", props: { chat, provider, ...(cwd ? { cwd } : {}) } });
+  run("tab.new", { name: NAMES[provider] ?? provider, mod: "omp-chat", props: { chat, provider, ...(cwd ? { cwd } : {}) } });
   await rememberLast(provider);
+}
+
+/** The + menu's "omp chat": the active space decides. Here it is the usual chat; on another
+ *  machine's space the tab stays here and omp runs there over SSH (hostEnv, as the machine
+ *  bubble did). Called from the floating command block, so its `await`s run in a live view. */
+async function openSpaceChat() {
+  const space = spaces().find((s) => s.active);
+  const m = space?.machine ?? null;
+  if (!m) return openChoice(CHOICES.find((c) => c.id === "pi"));
+  const tab = (space.tabs ?? []).find((x) => x.active) ?? space.tabs?.[0];
+  const remoteCwd = panes().find((p) => p.tab === tab?.id && p.cwd)?.cwd || space.folder || "/root";
+  const r = await hc(["machine", "ls", "--json"]);
+  if (r.code !== 0) throw new Error(r.stderr || r.stdout || "machine ls failed");
+  const target = JSON.parse(r.stdout).machines?.find((x) => x.name === m)?.target;
+  if (!target) throw new Error(`no machine ${m}`);
+  const [ssh, ...args] = target.split(/\s+/);
+  const hostEnv = { OMP_CHAT_REMOTE_ARGS: args.join("|"), OMP_CHAT_REMOTE_CWD: remoteCwd };
+  if (/[\\/]/.test(ssh)) hostEnv.OMP_CHAT_SSH = ssh;
+  const localFolder = spaces().find((s) => (s.machine ?? null) === null && s.folder)?.folder || home();
+  const localSpace = spaces().find((s) => (s.machine ?? null) === null && s.active) ?? spaces().find((s) => (s.machine ?? null) === null);
+  run("tab.new", { space: localSpace?.id, name: `omp ${m}`, mod: "omp-chat",
+    props: { chat: `c-${hexId(8)}`, provider: "pi", cwd: localFolder, hostEnv } });
 }
 
 // Each toast this mod posts, also as a JSON line in <appHome>/data/omp-chat/debug/new-chat-toasts.jsonl while
@@ -308,6 +332,7 @@ class Commands {
         try {
           if (c === "open") run("mod.open", { name: "omp-new-chat" });
           else if (choice) await openChoice(choice);
+          else if (c === "space") await openSpaceChat();
           else if (c === "continue" || c.startsWith("continue:")) await continueAsChat(c.slice(9), cx);
         } catch (e) {
           toast({ title: c.startsWith("continue") ? "Continue as chat" : failTitle(choice), body: String(e?.message ?? e), level: "error" });

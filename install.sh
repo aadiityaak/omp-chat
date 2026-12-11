@@ -37,7 +37,7 @@ native() {
 }
 
 mkdir -p "$APP/mods" "$DATA" "$(dirname "$HOST")"
-for m in omp-chat omp-new-chat; do
+for m in omp-chat omp-new-chat omp-plus; do
   rm -rf "$APP/mods/$m"
   cp -R "$here/mods/$m" "$APP/mods/$m"
 done
@@ -70,13 +70,17 @@ fs.writeFileSync(p, JSON.stringify(pi ? { pi: { command: pi } } : {}, null, 2) +
 ' "$DATA/settings.json" "$(native "${PI:-}")"
 fi
 
-say "installed mods/omp-chat and mods/omp-new-chat"
+say "installed mods/omp-chat, mods/omp-new-chat and mods/omp-plus"
 say "host in $HOST"
 say ""
 say "Add to your layout root:"
 say '  "floating": [{ "id": "omp-new-chat-commands", "edge": "bottom", "align": "start", "content": { "mod": "omp-new-chat", "props": { "role": "commands" } } }]'
 say "Add to keys.json global:"
 say '  "ctrl-alt-shift-p": "mod.open:omp-new-chat"'
+say ""
+say "Optional: open the + menu from your tab bar's + button:"
+say '  openOverlay({ mod: "omp-plus", kind: "popup", width: 250, height: 552 })'
+say "  its omp chat row opens a chat for the active space (local, or over SSH on another machine)."
 say ""
 say "Remote omp over SSH: pass per-chat hostEnv"
 say "  OMP_CHAT_REMOTE_ARGS=-i|~/.ssh/key|-p|22|user@host"

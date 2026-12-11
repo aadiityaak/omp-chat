@@ -5,8 +5,8 @@ A native chat GUI for `omp` inside
 approvals and a composer — while the agent process stays `omp`.
 
 Forked from [herdr-chat](https://github.com/ChmaraX/herdr-chat) 0.7.0 (MIT).
-The UI is `omp-chat` and `omp-new-chat`; the bundled host is herdr-chat's
-release with two patches (see `patches/`).
+The UI is `omp-chat`, `omp-new-chat` and `omp-plus`; the bundled host is
+herdr-chat's release with two patches (see `patches/`).
 
 ![omp-chat](preview.png)
 
@@ -20,7 +20,7 @@ cd omp-chat
 sh install.sh
 ```
 
-It copies `mods/omp-chat` and `mods/omp-new-chat` into
+It copies `mods/omp-chat`, `mods/omp-new-chat` and `mods/omp-plus` into
 `~/.config/herdr-app/mods/`, unpacks the host to
 `~/.local/share/omp-chat/host/`, and writes
 `~/.config/herdr-app/mods/omp-chat/config.json` (node, hc, omp, build).
@@ -44,9 +44,20 @@ and a key in `keys.json`:
 "global": { "ctrl-alt-shift-p": "mod.open:omp-new-chat" }
 ```
 
-`ctrl-alt-shift-p` opens the launcher: **Pi/omp**, Claude Code, Codex,
-Antigravity (the ones Herdr reports installed) and Terminal. Chat tabs open
-in the focused space.
+`ctrl-alt-shift-p` opens the launcher: **omp**, Claude Code, Codex,
+Antigravity (the ones Herdr reports installed) and Terminal.
+
+For a shorter path, point your tab bar's **+** button at the `omp-plus` menu:
+
+```js
+openOverlay({ mod: "omp-plus", kind: "popup", width: 250, height: 552 })
+```
+
+Its **omp chat** row (key `O`) opens a chat for the active space: locally it
+is a normal chat; on another machine's space the tab stays here and `omp`
+runs there over SSH. The other rows are Terminal, the installed agents
+(started as TUIs), New space and New worktree. Chat tabs open in the focused
+space; a remote space's chat opens in a local space.
 
 ## Remote omp over SSH
 
@@ -72,9 +83,9 @@ The host spawns `ssh … -T "cd <cwd> && <omp> --mode rpc"` and speaks omp's
 RPC protocol over the SSH stdio. The remote needs `omp`; no host install is
 needed there.
 
-With `herdr-devvi`, hover a machine's store header for the **chat bubble**
-(GUI) or **`>_`** (TUI) button. The bubble builds `hostEnv` from
-`hc machine ls` and opens the chat tab in a local space.
+The chat tab and its host stay on this computer; `omp` runs on the other
+machine. `omp-plus`'s **omp chat** builds `hostEnv` from `hc machine ls` for
+the space's machine, or your own tooling can pass it directly.
 
 ## Configuration
 
