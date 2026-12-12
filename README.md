@@ -137,6 +137,17 @@ guarding the port is the real boundary, so treat it like the agent's shell
 (which is what it drives). File mentions and the viewer read this computer's
 paths, as for the SSH chat above.
 
+## Images
+
+The image button beside Send opens the system file picker; paste an image with
+Ctrl+V (⌘V on macOS), or drop a file on the chat. Each pick becomes a chip in
+the composer and travels with the message. PNG, JPEG, GIF and WebP, at most 20
+images, 5 MiB each and 20 MiB in total; larger pictures are scaled to 2000 px.
+A direct message can be an image alone. The chat keeps its own copy under
+`data/omp-chat/attachments/<chat>/`, so the source file can move or be deleted.
+The agent must accept image input; a remote SSH chat works the same way, since
+the host reads the file here and sends its bytes over the link.
+
 ## Configuration
 
 - `mods/omp-chat/config.json` — written by the installer (host, node, hc,

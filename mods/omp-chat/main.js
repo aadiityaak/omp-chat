@@ -17,7 +17,7 @@
 //   · scroll:up|down · scroll:by:<dy> (the timeline by dy layout px: a wheel event of dy × the UI zoom pt) · hover:<itemId> · svghover:<itemId>:<k> (a diagram's ⤢ hint) · key:<k> · drop:<paths> · clear · type:<text>
 //   · wheel:<dy> (the open menu or picker, as the mouse wheel does) · outside (a press outside it)
 //   · shortcut:<action> (keys.default.json's actions, as their keys do)
-//   controls: chip:model|thinking|permission, latest, send, stop, restart,
+//   controls: attach, chip:model|thinking|permission, latest, send, stop, restart,
 //   dialog:submit|cancel|choice:<id>|reason:<text>|other:<q>:<text>,
 //   picker:<n>, picker:scope:<n> (its scope tabs: /resume's folder/all, /model's accounts), copy:<itemId>, edit:<itemId>, open:<itemId>, enlarge:<itemId>:<k> (the viewer: viewer.js, its own viewer:… commands),
 //   enlarge:chip:<i>, chip-x:<i> (a composer image chip's thumbnail and ✕),
@@ -28,7 +28,7 @@
 import { View, div } from "gpui-kit";
 import { fps_monitor } from "gpui-fps";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { agents, appHome, closeOverlay, focused, hc, home, nextCommand, notify, openOverlay, panes, props, run, settings, setShared, shared, spaces, terminals, theme, updates, window as appWindow } from "herdr";
+import { agents, appHome, closeOverlay, focused, hc, home, nextCommand, notify, openOverlay, panes, pickFiles, props, run, settings, setShared, shared, spaces, terminals, theme, updates, window as appWindow } from "herdr";
 import { modPanes, readDoc } from "./place.js";
 import { getDoc, hideHost, locate } from "./hostpane.js";
 import { SHORTCUTS, actionName, chordOf, errors as keyErrors, keyHint, loadShortcuts, shortcuts, withKey } from "./shortcuts.js";
@@ -998,6 +998,32 @@ export default class HerdrChat extends View {
     });
   }
 
+  // The file picker's images, each a chip and the chat's copy (attachImage), as a drop's are.
+  // Picks that aren't an image (PNG, JPEG, GIF, WebP) are named and left out.
+  pickImages(cx) {
+    if (this.caps()?.images === false) return this.flash(`${this.providerName()} can't take images with this model`, cx);
+    cx.spawn(async (cx) => {
+      // The system picker opens once the frame that asked for it is drawn.
+      await cx.sleep(0);
+      let paths;
+      try {
+        paths = await pickFiles({ prompt: "Attach images", multiple: true });
+      } catch (e) {
+        return this.flash(`Attach: ${message(e)}`, cx);
+      }
+      if (!paths?.length) return;
+      const refused = [];
+      for (const p of paths) {
+        if (IMAGE.test(p)) this.attachImage(this.composer.addChip(p, { pending: true }), cx);
+        else refused.push(baseName(p));
+      }
+      if (refused.length) this.flash(`Not an image: ${refused.join(", ")} (PNG, JPEG, GIF or WebP)`, cx);
+      this.composer.focus();
+      this.debug.mark();
+      cx.notify();
+    });
+  }
+
   drop(paths, cx) {
     let text = this.composer.value;
     for (const p of paths) {
@@ -1424,6 +1450,7 @@ export default class HerdrChat extends View {
     else if (a === "herdrchat_up") this.composer.recall(this.store.sentPrompts(), -1);
     else if (a === "herdrchat_down") this.composer.recall(this.store.sentPrompts(), 1);
     else if (a === "herdrchat_enter") this.send(cx);
+    else if (a === "herdrchat_attach") this.pickImages(cx);
     else if (a === "herdrchat_stop") this.abort(cx);
     else if (a === "herdrchat_escape") {
       if (m) this.composer.menu = null;
@@ -1678,6 +1705,7 @@ export default class HerdrChat extends View {
       case "status:toggle-hidden": this.showHidden = !this.showHidden; break;
       case "plan": this.planOpen = !this.planOpen; break;
       case "latest": this.timeline.toBottom(); break;
+      case "attach": return this.pickImages(cx);
       case "send": return this.send(cx);
       case "peek:tab": return this.openAsTab(cx);
       case "peek:close": return this.closePeek();
