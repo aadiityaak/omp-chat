@@ -83,6 +83,12 @@ export default class HerdrChat extends View {
     // layout writes); `subagent`: the chat in a tab of its own (Open as tab), the host left paneless.
     this.sub = p.peek || p.subagent || null;
     this.peekMode = Boolean(p.peek);
+    // A chat whose host runs on another computer (README "Server-side host"): props.remote =
+    // {machine, stateDir?}. The chat only attaches; there is no host pane here to hide, park,
+    // restart or update, and closing the tab leaves the host (with its session) running there.
+    this.remote = p.remote?.machine
+      ? { machine: String(p.remote.machine), ...(p.remote.stateDir ? { stateDir: String(p.remote.stateDir) } : {}) }
+      : null;
     this.provider = p.provider ?? null; // an id of PROVIDERS; null: the registry's, else DEFAULT_PROVIDER
     this.cwd = p.cwd || null;
     this.store = new Store();
@@ -146,7 +152,8 @@ export default class HerdrChat extends View {
       hostEnv: p.hostEnv ?? null,
       // Continue as chat on a top-level Pi TUI (new-chat's continueInPlace): its pid, model and thinking.
       handOver: p.afterPid ? { pid: p.afterPid, model: p.model ?? null, thinking: p.thinking ?? null } : null,
-      attachOnly: Boolean(this.sub),
+      attachOnly: Boolean(this.sub) || Boolean(this.remote),
+      remote: this.remote,
       place: () => this.findPlace(),
       onRecord: (rec, cx) => this.onRecord(rec, cx),
       onFlush: (cx) => { this.debug.mark(); cx.notify(); },
@@ -344,10 +351,14 @@ export default class HerdrChat extends View {
     // background tab must never pull the person over to it.
     const shown = Boolean(me) && focused()?.tab === me.tab;
     if (!this.sub) {
-      this.keepPin();
-      if (this.healHost(cx)) changed = true;
-      if (this.updateTick(shown, cx)) changed = true;
-      this.keepHostHidden(me, cx);
+      // A remote chat's host is on another computer: no pane to hide or park here, nothing to heal
+      // or update (its version is the server's to install).
+      if (!this.remote) {
+        this.keepPin();
+        if (this.healHost(cx)) changed = true;
+        if (this.updateTick(shown, cx)) changed = true;
+        this.keepHostHidden(me, cx);
+      }
       if (this.redirectFocus(cx)) changed = true;
     }
     if (shown) this.markSeen(me, cx);
@@ -2132,6 +2143,8 @@ export default class HerdrChat extends View {
         .on_click((_e, cx) => this.control(what, cx)).child(label)));
     const restart = (label) => [["banner-btn", label, "restart"]];
     if (this.sub && (c.status === "stopped" || c.status === "failed")) return row(t.muted, icon("info", 13), "The sub-agent ended. Its parent started it and ends it; the session is kept.");
+    // A remote chat has no host here to reopen or restart: the message says what to do on that machine.
+    if (this.remote && (c.status === "stopped" || c.status === "failed")) return row(t.blocked, icon("alert", 13), c.error ?? `No host on ${this.remote.machine}.`);
     if (c.status === "stopped" && this.byeAt) return row(t.muted, icon("info", 13), "This chat was closed: its session moved to another chat (Take over there).", restart("Reopen here"));
     if (c.status === "stopped") return row(t.blocked, icon("alert", 13), "The chat's host stopped. The session is kept.", restart("Restart"));
     if (c.status === "failed") return row(t.ansi1, icon("alert", 13), c.error ?? "Couldn't start the host", restart("Retry"));

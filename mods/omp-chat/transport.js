@@ -25,14 +25,19 @@ const closedByEitherSide = (e) => /closed/i.test(message(e));
 // read, before the records are applied, so the next ones are already on their way.
 const ACK = JSON.stringify({ t: "ack" });
 
+// `entry.url` (a chat whose host is reached some other way than this computer's loopback, e.g.
+// through an SSH tunnel that forwards the host's port to a different local one) wins over the
+// registry's port; a bare wsPort is the host on 127.0.0.1.
 export async function openLink(entry) {
+  const url = typeof entry.url === "string" && /^wss?:\/\//.test(entry.url) ? entry.url : null;
+  if (url) return wsLink(null, url);
   return entry.wsPort ? wsLink(entry.wsPort) : legacyTcpLink(entry.port);
 }
 
-async function wsLink(port) {
+async function wsLink(port, url = null) {
   const links = (globalThis[LINKS] ??= new Set());
   retireOlderBuilds(links);
-  const ws = await WebSocket.connect(`ws://127.0.0.1:${port}/`);
+  const ws = await WebSocket.connect(url ?? `ws://127.0.0.1:${port}/`);
   let closed = false;
   const link = {
     kind: "websocket",

@@ -1,9 +1,34 @@
-import { appHome, hc, readTextFile, terminals } from "herdr";
+import { appHome, exec, hc, readTextFile, terminals } from "herdr";
 import { openLink } from "./transport.js";
 import { DEFAULT_PROVIDER, MOD, message } from "./util.js";
 
 export const stateDir = () => `${appHome()}/data/omp-chat`;
 export const registryPath = (chat) => `${stateDir()}/chats/${chat}.json`;
+
+// A chat whose host runs on another computer (README "Server-side host, attach from any PC"):
+// the host, omp and its sessions stay there, and this side only attaches. The registry is read
+// over herdr-core's `exec` with `on` (a space's machine, its SSH login in herdr-core), so the
+// path is that machine's, `$HOME` included; `stateDir` overrides the default when the host was
+// started with another --state-dir.
+const DEFAULT_REMOTE_STATE = "$HOME/.config/herdr-app/data/omp-chat";
+
+const shellQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+const chatId = (chat) => /^[\w.-]+$/.test(String(chat ?? ""));
+
+// A shell word for the chats folder on that machine: a person's path quoted as it is, the
+// default double-quoted so the machine's own $HOME expands.
+const chatsDir = (remote) => (remote?.stateDir ? `${shellQuote(remote.stateDir)}/chats` : `"${DEFAULT_REMOTE_STATE}/chats"`);
+
+/** The registry entry of `chat` on `remote.machine`, or null (no host, no tunnel, no machine). */
+async function readRemoteRegistry(chat, remote) {
+  if (!chatId(chat)) return null;
+  try {
+    const r = await exec("sh", ["-c", `cat ${chatsDir(remote)}/${chat}.json 2>/dev/null`], { on: remote.machine });
+    return r.code === 0 && r.stdout.trim() ? JSON.parse(r.stdout) : null;
+  } catch {
+    return null;
+  }
+}
 
 async function readJson(path) {
   try {
@@ -37,7 +62,8 @@ export async function readConfig() {
   return { host: cfg.host ?? null, node: cfg.node ?? null, hc: cfg.hc ?? null, version: cfg.version ?? null, build: cfg.build ?? null, installedAt: cfg.installedAt ?? null, agent };
 }
 
-export async function readRegistry(chat) {
+export async function readRegistry(chat, remote = null) {
+  if (remote) return readRemoteRegistry(chat, remote);
   try {
     const text = await readTextFile(registryPath(chat));
     return text ? JSON.parse(text) : null;
@@ -95,9 +121,13 @@ const START_MAX = 60000;
 export class NotTaken extends Error {}
 
 export class Connection {
-  // opts: {chat, cwd, attachOnly (never start a host), place: () => ({space, tab}) | null (a host starts only once the chat's tab is known), session, hostEnv, handOver ({pid, model, thinking} | null), onRecord(rec, cx), onChange(cx), log}
+  // opts: {chat, cwd, attachOnly (never start a host), remote ({machine, stateDir?} | null: the host runs
+  // there and this chat only attaches, README "Server-side host"), place: () => ({space, tab}) | null (a host
+  // starts only once the chat's tab is known), session, hostEnv, handOver ({pid, model, thinking} | null),
+  // onRecord(rec, cx), onChange(cx), log}
   constructor(opts) {
     this.o = opts;
+    this.remote = opts.remote ?? null;
     this.status = "connecting"; // connecting | starting | connected | reconnecting | stopped | failed
     this.error = null;
     this.link = null;
@@ -180,7 +210,7 @@ export class Connection {
 
   // One connection attempt and, when it works, its whole read loop.
   async once(cx) {
-    const entry = await readRegistry(this.o.chat);
+    const entry = await readRegistry(this.o.chat, this.remote);
     this.entry = entry;
     if (!entry?.port || !entry?.pid) {
       await this.ensureHost(cx, entry);
@@ -246,6 +276,15 @@ export class Connection {
     if (this.o.attachOnly) {
       if (this.hostTerminal()) this.set(this.connects ? "reconnecting" : "starting", null, cx);
       else this.set("stopped", "The sub-agent ended", cx);
+      return;
+    }
+    // A host on another computer (opts.remote): start it there, and keep the tunnel open; this
+    // side never starts one (a second host would serve this chat on the wrong machine).
+    if (this.remote) {
+      const why = entry?.pid
+        ? `Can't reach chat ${this.o.chat}'s host on ${this.remote.machine}: is the SSH tunnel open?`
+        : `No host for chat ${this.o.chat} on ${this.remote.machine} yet. Start it there (README "Server-side host").`;
+      this.set("stopped", why, cx);
       return;
     }
     // A start that failed stays failed (its error shown) until Retry (restart).

@@ -162841,7 +162841,9 @@ var ChatServer = class {
     this.port = typeof addr === "object" && addr ? addr.port : 0;
     const wss = new import_websocket_server.default({
       host: "127.0.0.1",
-      port: 0,
+      // omp-chat: a fixed port when the chat is attached from another computer through an
+      // SSH tunnel (`ssh -L 9123:127.0.0.1:9123`); an ephemeral one otherwise.
+      port: Number(process.env.HERDR_CHAT_WS_PORT) || 0,
       maxPayload: MAX_RECORD_BYTES,
       perMessageDeflate: false,
       // A browser sends an Origin; Herdr's runtime and other local clients don't. A web

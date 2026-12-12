@@ -1,6 +1,17 @@
 --- a/host/main.js
 +++ b/host/main.js
-@@ -163851,10 +163851,13 @@
+@@ -162841,7 +162841,9 @@
+     this.port = typeof addr === "object" && addr ? addr.port : 0;
+     const wss = new import_websocket_server.default({
+       host: "127.0.0.1",
+-      port: 0,
++      // omp-chat: a fixed port when the chat is attached from another computer through an
++      // SSH tunnel (`ssh -L 9123:127.0.0.1:9123`); an ephemeral one otherwise.
++      port: Number(process.env.HERDR_CHAT_WS_PORT) || 0,
+       maxPayload: MAX_RECORD_BYTES,
+       perMessageDeflate: false,
+       // A browser sends an Origin; Herdr's runtime and other local clients don't. A web
+@@ -163851,10 +163853,13 @@
      this.host = host;
      this.unechoed = [];
      this.queueOurs = false;
@@ -17,7 +28,7 @@
      this.proc = pi;
      pi.onEvent = (rec) => this.proc === pi && this.onRecord(rec);
      pi.onOversized = (o) => this.proc === pi && this.onOversized(o);
-@@ -163880,8 +163883,20 @@
+@@ -163880,8 +163885,20 @@
    watchRun() {
      this.probe(3e3);
    }
@@ -39,7 +50,7 @@
        const v = err ? null : /\d+\.\d+\.\d+[\w.-]*/.exec(stdout)?.[0] ?? null;
        host.emit({ type: "version", version: v });
        if (v && /^(0\.|1\.[0-4]\.)/.test(v)) host.emit({ type: "notice", level: "warning", source: "host", text: `Pi ${v} is older than 1.5; the chat needs Pi 1.5 or newer.` });
-@@ -163941,6 +163956,7 @@
+@@ -163941,6 +163958,7 @@
          return;
        case "turn_end":
          this.emit({ type: "turn_end" });
@@ -47,7 +58,7 @@
          return;
        case "message_start": {
          const m = ev.message ?? {};
-@@ -164126,7 +164142,8 @@
+@@ -164126,7 +164144,8 @@
        this.probeTimer = null;
        const pi = this.proc;
        const host = this.host;
@@ -57,7 +68,7 @@
        if (!host.running && !host.working) return;
        let st;
        try {
-@@ -164134,8 +164151,8 @@
+@@ -164134,8 +164153,8 @@
        } catch {
          return;
        }

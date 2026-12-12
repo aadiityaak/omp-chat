@@ -87,6 +87,56 @@ The chat tab and its host stay on this computer; `omp` runs on the other
 machine. `omp-plus`'s **omp chat** builds `hostEnv` from `hc machine ls` for
 the space's machine, or your own tooling can pass it directly.
 
+## Server-side host: attach from any PC
+
+The chat itself can live on a server, so the conversation carries on from any
+computer: the host, `omp` and its sessions stay there, and a PC only attaches.
+No Herdr install is needed on the server — node 20+, `omp`, and this repo's
+`host/`.
+
+On the server, start a host per chat with a pinned WebSocket port (it listens on
+`127.0.0.1` only, so nothing is exposed):
+
+```sh
+HERDR_CHAT_WS_PORT=9123 \
+node /srv/omp-chat/host/bin/herdr-chat-host.mjs serve \
+  --chat c-server1 --cwd /srv/project \
+  --state-dir "$HOME/.config/herdr-app/data/omp-chat" \
+  --provider pi --pi "$(command -v omp)"
+```
+
+`HERDR_CHAT_WS_PORT` is what makes the chat attachable: without it the port is
+ephemeral. Keep the process alive (systemd, tmux); `--state-dir` is where its
+registry (port, pid, token) goes.
+
+On each PC, forward that port with the same local number, so the registry's
+`wsPort` is the tunnel's:
+
+```sh
+autossh -M 0 -N -L 9123:127.0.0.1:9123 user@server
+```
+
+Open the space (or a terminal) of that machine in Herdr; the launcher
+(`ctrl-alt-shift-p`) then has a **Remote chats…** row (`R`), as does the
+`new-chat.remote` command. It lists the chats whose hosts still run there (`ls`
++ registry reads over herdr-core's `exec`/`on`, i.e. the machine's SSH login);
+Enter opens a local tab attached to the chosen chat.
+
+- `props.remote` on the chat tab is `{machine, stateDir?}`; the chat never starts,
+  hides, parks, restarts or updates a host locally, and closing its tab ends
+  nothing on the server.
+- `settings.json`'s `remote.stateDir` names the server's `--state-dir` when it
+  isn't the default `$HOME/.config/herdr-app/data/omp-chat`.
+- `props.remote.url` on a registry (`ws://`/`wss://`) is honoured for a tunnel
+  that forwards to a different local port; plain `wsPort` assumes loopback.
+- One pinned port per chat's host, and the tunnel must be up before the tab
+  connects (the banner says so).
+
+The token in the server's registry is the password for that chat: the SSH login
+guarding the port is the real boundary, so treat it like the agent's shell
+(which is what it drives). File mentions and the viewer read this computer's
+paths, as for the SSH chat above.
+
 ## Configuration
 
 - `mods/omp-chat/config.json` — written by the installer (host, node, hc,

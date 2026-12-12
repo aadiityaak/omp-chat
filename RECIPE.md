@@ -34,6 +34,11 @@ another machine over SSH.
 - Remote chats pass `hostEnv` (`OMP_CHAT_REMOTE_ARGS`, `OMP_CHAT_REMOTE_CWD`,
   optional `OMP_CHAT_SSH`, `OMP_CHAT_REMOTE_BIN`); the vendored host spawns
   `ssh … -T "cd <cwd> && <omp> --mode rpc"`.
+- A chat can also host its agent on a server (README "Server-side host"): the
+  host runs there with `HERDR_CHAT_WS_PORT` pinned, `props.remote`
+  (`{machine, stateDir?}`) marks the tab as attach-only, the registry is read
+  over `exec(…, {on: machine})`, and the launcher's **Remote chats…** row
+  (`new-chat.remote`) opens one through an SSH `-L` tunnel.
 - When omp finishes, the host's settle probe returns the chat to idle
   (`isSettled`, `hasPendingAsyncWork`, `turn_end`).
 
@@ -47,7 +52,8 @@ another machine over SSH.
 - `mods/omp-plus/`: a clone of Herdr's shipped `new-menu` (0.1.21) via
   `mod.clone`, adding the omp chat row.
 - `host/`: herdr-chat 0.7.0's release host (MIT), with
-  `patches/host-omp-chat.patch` adding remote SSH and the settle fix.
+  `patches/host-omp-chat.patch` adding remote SSH, the settle fix and a
+  pinned WebSocket port (`HERDR_CHAT_WS_PORT`) for server-side chats.
 - `install.sh`: copies the mods, unpacks the host, writes
   `mods/omp-chat/config.json`.
 - Herdr functions: `hc`, `run`, `tab.new`, `openOverlay`, `readTextFile`,
@@ -70,4 +76,7 @@ another machine over SSH.
   a remote space's machine a local tab whose host spawns the SSH `omp`.
 - A remote chat opens with `OMP_CHAT_REMOTE_ARGS` and reports the remote
   omp version; the tab returns to idle when the answer ends.
+- A server-side chat: the host started with `HERDR_CHAT_WS_PORT=9123` and an
+  `ssh -L 9123:127.0.0.1:9123` tunnel shows in **Remote chats…** on another
+  PC, and the tab streams the same session.
 - `hc ls` shows the chat host with `herdr-chat.role=host`.

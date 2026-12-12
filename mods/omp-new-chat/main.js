@@ -59,8 +59,8 @@ const PREFS = () => `${appHome()}/data/omp-chat/launcher.json`;
 // knownAgents' last answer (agent id → installed), so a launcher opens with the right rows.
 const INSTALLED_CACHE = "omp-chat.installed";
 
-const openChoice = (c) => (c.isTerminal ? openTerminal() : openChat(c.id));
-const failTitle = (c) => (c?.isTerminal ? "New terminal" : "New chat");
+const openChoice = (c) => (c.isTerminal ? openTerminal() : c.isRemote ? openRemoteChats() : openChat(c.id));
+const failTitle = (c) => (c?.isTerminal ? "New terminal" : c?.isRemote ? "Remote chats" : "New chat");
 
 async function rememberLast(id) {
   await fs.mkdir(`${appHome()}/data/omp-chat`, { recursive: true });
@@ -110,6 +110,78 @@ async function openSpaceChat() {
   const localSpace = spaces().find((s) => (s.machine ?? null) === null && s.active) ?? spaces().find((s) => (s.machine ?? null) === null);
   run("tab.new", { space: localSpace?.id, name: `omp ${m}`, mod: "omp-chat",
     props: { chat: `c-${hexId(8)}`, provider: "pi", cwd: localFolder, hostEnv } });
+}
+
+// ---- chats hosted on another computer (README "Server-side host") ---------------------
+// The host, omp and its sessions run there; this side only attaches (the chat's props.remote),
+// so the chat outlives this window and opens from any computer whose Herdr knows the machine.
+// The host's registry is read with `exec(…, {on: machine})`: herdr-core's own SSH login. The
+// machine is a space's (`hc machine`), as for a remote terminal or omp-new-chat.space.
+
+const REMOTE_CHOICE = { id: "remote", label: "Remote chats…", icon: "omp", tint: true, letter: "r", isRemote: true };
+const DEFAULT_REMOTE_STATE = "$HOME/.config/herdr-app/data/omp-chat";
+const shellQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+// A shell word for the chats folder up there: the default double-quoted so that machine's $HOME expands.
+const chatsDir = (stateDir) => (stateDir ? `${shellQuote(stateDir)}/chats` : `"${DEFAULT_REMOTE_STATE}/chats"`);
+
+/** The machine a chat attaches to: the focused terminal's, else the active space's; null on this computer. */
+function remoteMachine() {
+  const f = focused();
+  const space = spaces().find((s) => s.id === f?.space);
+  return (f?.pane === null ? machineOf(f.terminal) : space?.machine ?? null) ?? null;
+}
+
+/** settings.json's `remote.stateDir`: the --state-dir the host was started with up there. */
+async function remoteStateDir() {
+  try {
+    const s = JSON.parse((await readTextFile(`${appHome()}/data/omp-chat/settings.json`)) ?? "{}");
+    return typeof s?.remote?.stateDir === "string" && s.remote.stateDir ? s.remote.stateDir : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The chats whose hosts still run on `machine` (a registry with a pid), newest first. */
+async function remoteChats(machine, stateDir) {
+  const ls = await exec("sh", ["-c", `ls -1 ${chatsDir(stateDir)} 2>/dev/null`], { on: machine });
+  if (ls.code !== 0 && !ls.stdout.trim()) throw new Error((ls.stderr || ls.stdout).trim() || `can't list the chats on ${machine}`);
+  const chats = [];
+  for (const name of ls.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)) {
+    if (!/^[\w.-]+\.json$/.test(name)) continue;
+    const r = await exec("sh", ["-c", `cat ${chatsDir(stateDir)}/${name} 2>/dev/null`], { on: machine });
+    let e;
+    try { e = JSON.parse(r.stdout); } catch { continue; }
+    if (e?.pid && e?.chat) chats.push(e);
+  }
+  return chats.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+}
+
+// A folder as two trailing names, and how long a host has run: what the rows show.
+function shortPath(p) {
+  const parts = String(p ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean);
+  return parts.length > 2 ? `…/${parts.slice(-2).join("/")}` : parts.join("/") || "(no folder)";
+}
+function ageOf(at) {
+  if (!at) return "";
+  const s = Math.max(0, (Date.now() - at) / 1000);
+  return s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`;
+}
+
+/** The remote chats overlay (props {role: "remote", machine, stateDir?}). */
+async function openRemoteChats(machine = remoteMachine()) {
+  if (!machine) throw new Error("No machine here: this space runs on this computer. Open the chat from a space on the server's machine (hc machine).");
+  const stateDir = await remoteStateDir();
+  openOverlay({ mod: "omp-new-chat", kind: "dialog", width: 520, height: 440,
+    props: { role: "remote", machine, ...(stateDir ? { stateDir } : {}) } });
+}
+
+/** Attach to `entry` in a local space's tab: the chat's host keeps running on `remote.machine`. */
+function openRemoteChat(entry, remote) {
+  const localSpace = spaces().find((s) => (s.machine ?? null) === null && s.active) ?? spaces().find((s) => (s.machine ?? null) === null);
+  const folder = String(entry.cwd ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean).pop() ?? remote.machine;
+  // No `cwd`: the chat's folder is the host's (state.cwd); mentions and the viewer stay this computer's.
+  run("tab.new", { ...(localSpace ? { space: localSpace.id } : {}), name: `omp ${folder}`.slice(0, 32),
+    mod: "omp-chat", props: { chat: entry.chat, provider: entry.provider ?? "pi", remote } });
 }
 
 // Each toast this mod posts, also as a JSON line in <appHome>/data/omp-chat/debug/new-chat-toasts.jsonl while
@@ -333,9 +405,10 @@ class Commands {
           if (c === "open") run("mod.open", { name: "omp-new-chat" });
           else if (choice) await openChoice(choice);
           else if (c === "space") await openSpaceChat();
+          else if (c === "remote") await openRemoteChats();
           else if (c === "continue" || c.startsWith("continue:")) await continueAsChat(c.slice(9), cx);
         } catch (e) {
-          toast({ title: c.startsWith("continue") ? "Continue as chat" : failTitle(choice), body: String(e?.message ?? e), level: "error" });
+          toast({ title: c.startsWith("continue") ? "Continue as chat" : c === "remote" ? "Remote chats" : failTitle(choice), body: String(e?.message ?? e), level: "error" });
         }
       }
     });
@@ -345,9 +418,11 @@ class Commands {
 export default class NewChat extends View {
   init(_props, cx) {
     if (props()?.role === "commands") { this.commands = new Commands(cx); return; }
+    if (props()?.role === "remote") return this.initRemote(cx);
     this.picked = null; // the row the person moved to with ↑↓ (an id), else null
     this.last = null; // the last choice (launcher.json)
     this.done = false;
+    this.machine = remoteMachine(); // the space's or the focused terminal's; the "Remote chats…" row shows when set
     const cached = shared(INSTALLED_CACHE);
     this.installed = cached && typeof cached === "object" && !Array.isArray(cached) ? cached : null; // agent id → installed (knownAgents), null until known
     this.handle = cx.focus_handle();
@@ -379,9 +454,89 @@ export default class NewChat extends View {
     });
   }
 
-  // The rows: every agent knownAgents doesn't report missing (unknown yet: every one), and Terminal.
+  // ---- chats hosted on another computer (props {role: "remote", machine, stateDir?}) -------
+
+  initRemote(cx) {
+    this.remoteMode = true;
+    this.rMachine = String(props()?.machine ?? "");
+    this.rStateDir = typeof props()?.stateDir === "string" && props().stateDir ? props().stateDir : null;
+    this.rSettingsRead = this.rStateDir !== null; // else settings.json's remote.stateDir, read in refreshRemote
+    this.rChats = null; // null: reading them
+    this.rErr = null;
+    this.rPicked = 0;
+    this.done = false;
+    this.handle = cx.focus_handle();
+    this.handle.focus();
+    cx.timer.after(120, () => this.handle?.focus());
+    cx.spawn(async (cx) => { await this.refreshRemote(cx); });
+  }
+
+  async refreshRemote(cx) {
+    this.rChats = null;
+    this.rErr = null;
+    cx?.notify();
+    try {
+      if (!this.rSettingsRead) { this.rStateDir = await remoteStateDir(); this.rSettingsRead = true; }
+      this.rChats = await remoteChats(this.rMachine, this.rStateDir);
+      this.rPicked = Math.min(this.rPicked ?? 0, Math.max(0, this.rChats.length - 1));
+    } catch (e) {
+      this.rErr = String(e?.message ?? e);
+      this.rChats = [];
+    }
+    cx?.notify();
+  }
+
+  // A row: a local tab attached to that chat. The host keeps running there, so the same chat opens
+  // again from here or from another computer, and closing this tab ends nothing.
+  openRemote(i, cx) {
+    const c = this.rChats?.[i];
+    if (!c || this.done) return;
+    this.done = true;
+    openRemoteChat(c, { machine: this.rMachine, ...(this.rStateDir ? { stateDir: this.rStateDir } : {}) });
+    const o = props()?.overlay;
+    if (o) closeOverlay(o);
+    cx?.notify();
+  }
+
+  keyRemote(e, cx) {
+    const k = e.keystroke;
+    const n = Math.max(1, this.rChats?.length ?? 0);
+    const at = Math.max(0, this.rPicked ?? 0);
+    if (k === "up") this.rPicked = (at + n - 1) % n;
+    else if (k === "down" || k === "tab") this.rPicked = (at + 1) % n;
+    else if (k === "enter") return this.openRemote(at, cx);
+    else if (k === "r") return void cx.spawn(async (cx) => { await this.refreshRemote(cx); });
+    else if (k === "escape") { const o = props()?.overlay; if (o) closeOverlay(o); }
+    cx.notify();
+  }
+
+  renderRemote() {
+    const t = theme();
+    const chats = this.rChats;
+    const sel = Math.max(0, this.rPicked ?? 0);
+    const rows = (chats ?? []).map((c, i) => h_flex().id(`remote-${c.chat}`).h(38).px(10).gap(10).items_center().rounded(8).cursor_pointer()
+      .when(i === sel, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => this.openRemote(i, cx))
+      .child(svg("mods/omp-chat/icons/providers/omp.svg").size(14).flex_none().text_color(i === sel ? t.foreground : t.muted))
+      .child(v_flex().flex_1().min_w(0)
+        .child(div().text_size(12.5).text_color(t.foreground).child(shortPath(c.cwd)))
+        .child(div().text_size(11).text_color(t.dim).child([c.provider, ageOf(c.startedAt)].filter(Boolean).join(" · "))))
+      .child(div().text_size(10.5).text_color(t.dim).child(c.chat)));
+    return v_flex().id("remote-chats").w_full().min_h(0).p(8).gap(2).bg(t.popover).text_color(t.foreground)
+      .track_focus(this.handle).on_key_down((e, cx) => this.keyRemote(e, cx))
+      .child(div().px(8).pt(4).pb(6).text_size(11.5).text_color(t.dim)
+        .child(`Chats hosted on ${this.rMachine}${this.rStateDir ? ` (${this.rStateDir})` : ""}`))
+      .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar().children(rows))
+      .when(chats === null, (e) => e.child(div().px(9).py(6).text_size(12).text_color(t.dim).child("Reading the chats…")))
+      .when(chats?.length === 0, (e) => e.child(div().px(9).py(6).text_size(12).text_color(t.dim)
+        .child(this.rErr ?? `No chat runs there. Start its host on ${this.rMachine} (README "Server-side host").`)))
+      .child(div().px(8).pt(6).text_size(10.5).text_color(t.dim).child("↑↓ Enter · R refresh · Esc"));
+  }
+
+  // The rows: every agent knownAgents doesn't report missing (unknown yet: every one), and Terminal;
+  // then the chats hosted on another machine, when the space (or the focused terminal) has one.
   visible() {
-    return CHOICES.filter((c) => c.isTerminal || this.installed?.[c.id] !== false);
+    return [...CHOICES.filter((c) => c.isTerminal || this.installed?.[c.id] !== false), ...(this.machine ? [REMOTE_CHOICE] : [])];
   }
 
   // The highlighted row of `list`: the one moved to, else the last choice, else the first. By id, so it
@@ -429,6 +584,7 @@ export default class NewChat extends View {
 
   render() {
     if (this.commands) return div();
+    if (this.remoteMode) return this.renderRemote();
     const t = theme();
     const mark = (c) => {
       const path = c.isTerminal ? `mods/omp-chat/icons/${c.icon}.svg` : `mods/omp-chat/icons/providers/${c.icon}.svg`;
